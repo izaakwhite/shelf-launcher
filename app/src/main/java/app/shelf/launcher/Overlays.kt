@@ -100,7 +100,11 @@ fun SettingsPanel(
         ) {
             Text("Shelf", style = Type.panelTitle, modifier = Modifier.padding(bottom = 16.dp))
             // The rows are taller than a 540dp screen, so they scroll (following focus); the notes below stay visible.
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The inner padding keeps the focused (enlarged) first and last rows from being clipped.
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
             Row("Style", styleName(settings.style), Modifier.focusRequester(first)) {
                 onChange {
                     it.copy(style = LayoutLogic.nextStyle(it.style))

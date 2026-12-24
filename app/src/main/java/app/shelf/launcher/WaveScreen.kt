@@ -328,6 +328,9 @@ fun WaveScreen(
             val iconPx = with(density) { 72.dp.toPx() }.roundToInt()
             c.items.forEachIndexed { i, item ->
                 if (abs(i - sel) > 4) return@forEachIndexed   // far rows are invisible; skip their layers
+                // Identity by app: only nearby rows exist, so by position alone every row past the 5th would take over its
+                // neighbour's animation state on each step (the selection popped instead of growing).
+                androidx.compose.runtime.key(id, item.key) {
                 val isSel = id == current?.id && i == sel
                 val s by animateFloatAsState(if (isSel) 1f else 0.62f, spring(0.7f, 380f), label = "is")
                 Row(
@@ -388,6 +391,7 @@ fun WaveScreen(
                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                             },
                     )
+                }
                 }
             }
         }

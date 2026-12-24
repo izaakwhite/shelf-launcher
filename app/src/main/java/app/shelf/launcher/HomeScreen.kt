@@ -229,6 +229,9 @@ fun HomeScreen(
                                         motion = motion,
                                         editing = controller.editKey == item.key,
                                         canFocus = canFocus,
+                                        row = RowNeighbours(
+                                            row.items.getOrNull(ci - 1)?.let { req(it.key) }, row.items.getOrNull(ci + 1)?.let { req(it.key) },
+                                        ),
                                         onFocused = {
                                             controller.focusedKey = item.key
                                             session.lastFocusedKey = item.key

@@ -218,6 +218,7 @@ fun CarouselScreen(
                             corner = m.icon * ImageLoader.ICON_CORNER_FRACTION,
                             dimAlpha = 0.10f,
                             bakedCorners = true,
+                            row = RowNeighbours(apps.getOrNull(i - 1)?.let { req(it.key) }, apps.getOrNull(i + 1)?.let { req(it.key) }),
                             onFocused = {
                                 controller.focusedKey = item.key
                                 session.lastFocusedKey = item.key
