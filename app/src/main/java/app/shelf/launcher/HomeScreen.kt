@@ -73,9 +73,12 @@ class Metrics(val screenW: Dp, val screenH: Dp, columns: Int) {
 @Composable
 fun rememberImage(cacheKey: String, load: suspend () -> ImageBitmap): ImageBitmap? {
     val images = (LocalContext.current.applicationContext as ShelfApp).images
-    return produceState(images.cached(cacheKey), cacheKey) {
-        value = images.cached(cacheKey) ?: runCatching { load() }.getOrNull()
-    }.value
+    // key(): start afresh for a new image. produceState alone would keep showing the previous one until it loads.
+    return key(cacheKey) {
+        produceState(images.cached(cacheKey), cacheKey) {
+            value = images.cached(cacheKey) ?: runCatching { load() }.getOrNull()
+        }.value
+    }
 }
 
 @Composable
@@ -133,8 +136,9 @@ fun HomeScreen(
             }
         }
         val homeTick = session.homeTick.intValue
+        val seenHomeTick = remember { homeTick }   // Home presses from before this style was shown don't count
         LaunchedEffect(homeTick) {
-            if (homeTick == 0) return@LaunchedEffect
+            if (homeTick == seenHomeTick) return@LaunchedEffect
             controller.resetToTop()
             withFrameNanos { }
             focus(firstKey)
@@ -152,8 +156,9 @@ fun HomeScreen(
             val row = rows.getOrNull(prevRow)
             focus(row?.items?.getOrNull(session.lastCol.coerceAtMost(row.items.size - 1))?.key ?: firstKey)
         }
-        LaunchedEffect(controller.overlay) {
-            if (controller.overlay == Overlay.NONE) { withFrameNanos { }; focus(session.lastFocusedKey ?: firstKey) }
+        // Tiles can't hold focus while a panel or the app sheet is open, so give it back when either closes.
+        LaunchedEffect(controller.overlay, controller.sheetFor) {
+            if (controller.overlay == Overlay.NONE && controller.sheetFor == null) { withFrameNanos { }; focus(session.lastFocusedKey ?: firstKey) }
         }
 
         Background(backdrop)
@@ -224,6 +229,9 @@ fun HomeScreen(
                                         motion = motion,
                                         editing = controller.editKey == item.key,
                                         canFocus = canFocus,
+                                        row = RowNeighbours(
+                                            row.items.getOrNull(ci - 1)?.let { req(it.key) }, row.items.getOrNull(ci + 1)?.let { req(it.key) },
+                                        ),
                                         onFocused = {
                                             controller.focusedKey = item.key
                                             session.lastFocusedKey = item.key

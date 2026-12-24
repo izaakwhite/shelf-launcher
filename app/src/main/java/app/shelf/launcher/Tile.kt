@@ -54,6 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 
+/** The tiles either side of one in its row; null at the ends. */
+class RowNeighbours(val left: FocusRequester?, val right: FocusRequester?)
+
 private class PressState { var down = false; var long = false }
 
 private fun dirOf(code: Int): Dir? = when (code) {
@@ -94,6 +97,7 @@ fun ShelfTile(
     focusScale: Float = FOCUS_SCALE,
     corner: Dp = TileCorner,
     dimAlpha: Float = 0.30f,
+    row: RowNeighbours? = null,      // when set, Left/Right only go to these, never to whatever is nearest on screen
     bakedCorners: Boolean = false,   // image already has transparent rounded corners: skip the GPU clip
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -170,7 +174,11 @@ fun ShelfTile(
                                     if (!onEditMove(d)) nudge(d)
                                 } else {
                                     Nav.mark(d)
-                                    if (!focusManager.moveFocus(d.focus)) { Nav.clear(); nudge(d) }
+                                    val moved = if (row != null && (d == Dir.LEFT || d == Dir.RIGHT)) {
+                                        val next = if (d == Dir.LEFT) row.left else row.right
+                                        next != null && runCatching { next.requestFocus() }.isSuccess
+                                    } else focusManager.moveFocus(d.focus)
+                                    if (!moved) { Nav.clear(); nudge(d) }
                                 }
                             }
                             true

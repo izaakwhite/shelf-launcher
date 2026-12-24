@@ -24,6 +24,8 @@ class WaveMusic(private val ctx: Context) {
     private var player: MediaPlayer? = null
     private var source: String? = null
     private var fadeToken = 0
+    private var volume = 0f
+    private var stopping = false
 
     private val target = 0.14f
 
@@ -31,11 +33,13 @@ class WaveMusic(private val ctx: Context) {
         ?.firstOrNull { it.isFile && it.name.lowercase().matches(Regex("wave_music\\.(mp3|ogg|m4a|aac|wav|flac)")) }
 
     private fun setVol(v: Float) {
+        volume = v
         track?.setVolume(v)
         player?.setVolume(v, v)
     }
 
-    private fun fade(from: Float, to: Float, ms: Long, done: (() -> Unit)? = null) {
+    private fun fade(to: Float, ms: Long, done: (() -> Unit)? = null) {
+        val from = volume   // continue from wherever an interrupted fade got to
         val token = ++fadeToken
         val steps = 30
         for (i in 0..steps) {
@@ -55,7 +59,10 @@ class WaveMusic(private val ctx: Context) {
         if (muted()) return
         val file = userFile()
         val wanted = file?.let { "${it.path}:${it.lastModified()}" } ?: "builtin"
-        if ((track != null || player != null) && source == wanted) return
+        if ((track != null || player != null) && source == wanted) {
+            if (stopping) { stopping = false; fade(target, 600) }   // asked to play again during the fade-out
+            return
+        }
         release()
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (am.isMusicActive) return // e.g. Spotify playing in the background: don't talk over it
@@ -90,7 +97,7 @@ class WaveMusic(private val ctx: Context) {
                 player = p
             }
             source = wanted
-            fade(0f, target, 1800)
+            fade(target, 1800)
         } catch (e: Exception) {
             Log.w("ShelfMusic", "Can't play wave music", e)
             release()
@@ -98,8 +105,9 @@ class WaveMusic(private val ctx: Context) {
     }
 
     fun stop() {
-        if (track == null && player == null) return
-        fade(target, 0f, 350) { release() }
+        if (stopping || (track == null && player == null)) return
+        stopping = true
+        fade(0f, 350) { release() }
     }
 
     private fun release() {
@@ -107,5 +115,6 @@ class WaveMusic(private val ctx: Context) {
         track?.runCatching { stop(); release() }
         player?.runCatching { stop(); release() }
         track = null; player = null; source = null
+        volume = 0f; stopping = false
     }
 }

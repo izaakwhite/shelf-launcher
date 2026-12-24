@@ -1,7 +1,6 @@
 package app.shelf.launcher
 
 import android.content.Context
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -104,5 +103,4 @@ class ShelfPrefs(private val ctx: Context) {
     }
 
     private fun String?.split(): List<String> = this?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
-    @Suppress("unused") private fun Preferences.dummy() = Unit
 }

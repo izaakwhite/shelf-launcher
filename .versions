@@ -1,6 +1,6 @@
 # Shelf version file — the single source of truth for the app version.
-# VERSION is bumped by the release PR (release-please); or edit it by hand in a normal PR. CI appends one line per published build below
-# and tags that commit as v<VERSION>-b<BUILD>.
+# VERSION is bumped by the release PR (release-please); or edit it by hand in a normal PR. CI tags each published build
+# as v<VERSION>-b<BUILD> and appends a line for it to this file on the `versions` branch.
 # x-release-please-start-version
 VERSION=0.4.0
 # x-release-please-end

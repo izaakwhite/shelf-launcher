@@ -128,8 +128,9 @@ fun CarouselScreen(
             if (controller.overlay == Overlay.NONE) focus(session.lastFocusedKey?.takeIf { it in allKeys } ?: firstKey)
         }
         val homeTick = session.homeTick.intValue
+        val seenHomeTick = remember { homeTick }   // Home presses from before this style was shown don't count
         LaunchedEffect(homeTick) {
-            if (homeTick == 0) return@LaunchedEffect
+            if (homeTick == seenHomeTick) return@LaunchedEffect
             controller.resetToTop()
             withFrameNanos { }
             focus(firstKey)
@@ -141,8 +142,9 @@ fun CarouselScreen(
             withFrameNanos { }
             focus(apps.getOrNull(session.lastCol.coerceAtMost(apps.size - 1))?.key ?: firstKey)
         }
-        LaunchedEffect(controller.overlay) {
-            if (controller.overlay == Overlay.NONE) { withFrameNanos { }; focus(session.lastFocusedKey ?: firstKey) }
+        // Tiles can't hold focus while a panel or the app sheet is open, so give it back when either closes.
+        LaunchedEffect(controller.overlay, controller.sheetFor) {
+            if (controller.overlay == Overlay.NONE && controller.sheetFor == null) { withFrameNanos { }; focus(session.lastFocusedKey ?: firstKey) }
         }
 
         // Everything static (backdrop + glass panels + clock) is cached as ONE texture, so a frame
@@ -216,6 +218,7 @@ fun CarouselScreen(
                             corner = m.icon * ImageLoader.ICON_CORNER_FRACTION,
                             dimAlpha = 0.10f,
                             bakedCorners = true,
+                            row = RowNeighbours(apps.getOrNull(i - 1)?.let { req(it.key) }, apps.getOrNull(i + 1)?.let { req(it.key) }),
                             onFocused = {
                                 controller.focusedKey = item.key
                                 session.lastFocusedKey = item.key
@@ -277,12 +280,6 @@ fun CarouselScreen(
             }
         }
     }
-}
-
-private fun shortLabel(k: SystemKind) = when (k) {
-    SystemKind.HIDDEN_APPS -> "Hidden"
-    SystemKind.ANDROID_SETTINGS -> "Settings"
-    SystemKind.SHELF_SETTINGS -> "Shelf"
 }
 
 /** Own recomposition scope: only this card recomposes when focus moves. */
