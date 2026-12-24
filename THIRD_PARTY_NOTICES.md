@@ -5,6 +5,7 @@ Shelf is licensed under the Apache License 2.0 (see `LICENSE`). It includes or d
 | Component | License | Notes |
 |---|---|---|
 | Inter typeface (Rasmus Andersson / The Inter Project Authors) | SIL Open Font License 1.1 | Bundled unmodified in `app/src/main/res/font/`; license in `licenses/Inter-OFL.txt` and in the APK under `assets/licenses/`. |
+| Schibsted Grotesk typeface (The Schibsted Grotesk Project Authors) | SIL Open Font License 1.1 | Website only, not in the APK. In `site/fonts/`; license in `site/fonts/OFL.txt`. |
 | AndroidX (activity, core, lifecycle, datastore, palette) | Apache License 2.0 | Maven dependencies |
 | Jetpack Compose (ui, foundation, animation, runtime) | Apache License 2.0 | Maven dependencies |
 | androidx.tv:tv-material | Apache License 2.0 | Maven dependency |

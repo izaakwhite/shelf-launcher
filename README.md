@@ -1,5 +1,7 @@
 # Shelf
 
+**Website:** [izaakwhite.github.io/shelf-launcher](https://izaakwhite.github.io/shelf-launcher/)
+
 A fast, private home-screen launcher for Android TV, built for low-power TVs (developed on an Android 9 TCL TV).
 Pick from three looks, all drawn in code:
 
@@ -67,6 +69,12 @@ Tests: `./gradlew :app:testDebugUnitTest` (unit) and `./e2e/run.sh` (drives a re
 
 **Commit hook:** run `./scripts/setup-hooks.sh` once. It then runs Android lint and the unit tests before each commit
 (only when code/build files are staged; about a minute). Skip with `git commit --no-verify`.
+
+## Website
+
+The site is plain HTML and CSS in `site/`. Pushes to `main` that change it deploy through
+`.github/workflows/site.yml`. In the repo settings, Pages > Source must be set to "GitHub Actions".
+Preview it with `python3 -m http.server -d site`.
 
 ## License
 
