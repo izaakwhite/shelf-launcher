@@ -13,7 +13,8 @@ copied from any other product**, including the home screens of Sony, Apple, Goog
   `tools/AppIcon.java`, `tools/Banner.java`). No image was traced, sampled or extracted from another product.
 - All sounds and music are synthesized from scratch by `tools/gen_sounds.py`. They are not recordings,
   transcriptions or imitations of any existing sound effect or musical work.
-- The only third-party creative asset is the Inter typeface, used under the SIL Open Font License 1.1.
+- The only third-party creative asset in the app is the Inter typeface, used under the SIL Open Font License 1.1.
+  The website also uses the Schibsted Grotesk typeface, under the same license.
 
 See [docs/design-origins.md](docs/design-origins.md) for a fuller account of what was borrowed (ideas only) and what
 is original.
