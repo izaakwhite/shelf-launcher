@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -23,16 +25,21 @@ class BackdropRepository(private val ctx: Context) {
     private val _state = MutableStateFlow<Backdrop?>(null)
     val state: StateFlow<Backdrop?> = _state
     private var stamp: String? = null
+    private val lock = Mutex()
     @Volatile var palette: AeroPalette = AeroArt.AQUA
 
     fun dir(): File? = ctx.getExternalFilesDir(null)
 
-    suspend fun refresh() = withContext(Dispatchers.IO) {
+    /** One at a time: resume and a style change both refresh, and the older palette must not finish last. */
+    suspend fun refresh() = withContext(Dispatchers.IO) { lock.withLock { refreshLocked() } }
+
+    private fun refreshLocked() {
+        val pal = palette
         val file = dir()?.listFiles()?.firstOrNull { it.isFile && it.name.lowercase().matches(Regex("wallpaper\\.(jpe?g|png|webp)")) }
-        val newStamp = file?.let { "user_${it.length()}_${it.lastModified()}" } ?: (AeroArt.VERSION + "_" + palette.name)
-        if (newStamp == stamp) return@withContext
+        val newStamp = file?.let { "user_${it.length()}_${it.lastModified()}" } ?: (AeroArt.VERSION + "_" + pal.name)
+        if (newStamp == stamp) return
         runCatching {
-            val sharp = if (file != null) decodeUser(file) else aero()
+            val sharp = if (file != null) decodeUser(file) else aero(pal)
             val blurFile = File(ctx.cacheDir, "blur_$newStamp.png")
             val blurred = BitmapFactory.decodeFile(blurFile.path) ?: run {
                 ctx.cacheDir.listFiles()?.filter { it.name.startsWith("blur_") }?.forEach { it.delete() }
@@ -44,8 +51,7 @@ class BackdropRepository(private val ctx: Context) {
         }
     }
 
-    private fun aero(): Bitmap {
-        val pal = palette
+    private fun aero(pal: AeroPalette): Bitmap {
         val f = File(ctx.cacheDir, AeroArt.VERSION + "_" + pal.name + ".jpg")
         BitmapFactory.decodeFile(f.path)?.let { return it }
         return AeroArt.render(pal).also { b -> f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 94, it) } }

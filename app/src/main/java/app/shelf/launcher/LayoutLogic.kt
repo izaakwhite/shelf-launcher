@@ -38,6 +38,22 @@ object LayoutLogic {
         return Layout(favorites = favs, order = emptyList(), hidden = hidden, seeded = true)
     }
 
+    /**
+     * Saves a rearranged [dock] + [main]. The grid's favourites row holds fewer apps than Wave and Aero allow, so
+     * favourites that didn't fit sit at the front of [main]; keep them favourites instead of silently dropping them.
+     */
+    private fun commit(l: Layout, arranged: Arranged, dock: List<String>, main: List<String>): Layout {
+        val shown = arranged.main.mapTo(HashSet()) { it.key }
+        val overflow = l.favorites.filterTo(HashSet()) { it in shown && it !in dock }
+        val keep = if (dock.size < arranged.dock.size) main.filter { it in overflow }   // the next one fills the gap
+        else main.takeWhile { it in overflow }                                          // others were moved in front of these
+        return l.copy(favorites = dock + keep, order = main - keep.toSet())
+    }
+
+    /** Where a selection is after [keys] changed: still on [key] if it's there, else at [fallback] (clamped). */
+    fun keepSelection(keys: List<String>, key: String?, fallback: Int): Int =
+        keys.indexOf(key).takeIf { it >= 0 } ?: fallback.coerceIn(0, keys.lastIndex.coerceAtLeast(0))
+
     /** Grid move: one step in [dir]; Up from the first app row joins the favourites row, Down leaves it. */
     fun move(l: Layout, key: String, dir: Dir, arranged: Arranged, columns: Int): Layout? {
         val dock = arranged.dock.map { it.key }.toMutableList()
@@ -65,7 +81,7 @@ object LayoutLogic {
                 }
             }
         }
-        return l.copy(favorites = dock, order = main)
+        return commit(l, arranged, dock, main)
     }
 
     /**
@@ -101,7 +117,7 @@ object LayoutLogic {
             }
             else -> return null
         }
-        return l.copy(favorites = dock, order = main)
+        return commit(l, arranged, dock, main)
     }
 
     /** Favourite ↔ not. A full favourites row bumps its last app to the front of the rest. */
@@ -115,7 +131,7 @@ object LayoutLogic {
             if (dock.size >= dockCap && dock.isNotEmpty()) main.add(0, dock.removeAt(dock.lastIndex))
             dock.add(key)
         }
-        return l.copy(favorites = dock, order = main)
+        return commit(l, arranged, dock, main)
     }
 
     fun hide(l: Layout, key: String) = l.copy(favorites = l.favorites - key, order = l.order - key, hidden = l.hidden + key)

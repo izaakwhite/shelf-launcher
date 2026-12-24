@@ -44,7 +44,7 @@ class HomeActivity : ComponentActivity() {
         if (s?.sounds == true && event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             val c = controllerNow
             when (event.keyCode) {
-                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> app.sounds.tick()
+                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN,
                 android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> app.sounds.tick()
                 android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> app.sounds.ok()
                 android.view.KeyEvent.KEYCODE_BACK ->
@@ -66,7 +66,8 @@ class HomeActivity : ComponentActivity() {
         }
         // Compose paints every pixel; the window background would be a second full-screen fill per frame.
         window.decorView.post { window.setBackgroundDrawable(null) }
-        applyThemeAlias(intent)
+        // Only on a real launch: a recreated activity gets its old intent again, which would undo a later style change.
+        if (savedInstanceState == null) applyThemeAlias(intent)
     }
 
     /** Launched from one of the "Shelf <theme>" menu entries: switch to that theme. */

@@ -3,6 +3,7 @@ package app.shelf.launcher
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -96,9 +97,10 @@ fun SettingsPanel(
                 .width(460.dp)
                 .glass(0.dp, tint = Color(0xC8061A2E))
                 .padding(horizontal = 32.dp, vertical = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text("Shelf", style = Type.panelTitle, modifier = Modifier.padding(bottom = 16.dp))
+            // The rows are taller than a 540dp screen, so they scroll (following focus); the notes below stay visible.
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row("Style", styleName(settings.style), Modifier.focusRequester(first)) {
                 onChange {
                     it.copy(style = LayoutLogic.nextStyle(it.style))
@@ -119,6 +121,7 @@ fun SettingsPanel(
             Row("Hidden apps", "$hiddenCount", onClick = onHidden)
             Row("Android settings", "›", onClick = onAndroidSettings)
             Row("Open-source licenses", "›", onClick = onLicenses)
+            }
             Text(
                 "Wallpaper: push an image to\n$wallpaperPath/wallpaper.jpg",
                 style = Type.small, color = Palette.textDim, modifier = Modifier.padding(top = 18.dp),
@@ -146,34 +149,42 @@ private fun Row(title: String, value: String, modifier: Modifier = Modifier, onC
     )
 }
 
+private val HiddenBleed = 16.dp
+
 /** Grid of hidden apps; OK unhides. */
 @Composable
 fun HiddenAppsScreen(hidden: List<AppEntry>, m: Metrics, motion: Boolean, onUnhide: (AppEntry) -> Unit) {
     val app = LocalContext.current.applicationContext as ShelfApp
     val density = LocalDensity.current
     val requesters = remember(hidden) { hidden.associate { it.key to FocusRequester() } }
-    LaunchedEffect(hidden.firstOrNull()?.key) {
+    // After an unhide, focus the tile that took its place (or the new last one) so focus is never lost.
+    val lastIndex = remember { intArrayOf(0) }
+    LaunchedEffect(hidden) {
         withFrameNanos { }
-        hidden.firstOrNull()?.let { runCatching { requesters[it.key]?.requestFocus() } }
+        hidden.getOrNull(lastIndex[0].coerceAtMost(hidden.lastIndex))?.let { runCatching { requesters[it.key]?.requestFocus() } }
     }
     Box(Modifier.fillMaxSize().glass(0.dp, tint = Color(0xD8061626), sheen = 0f)) {
-        Column(Modifier.padding(horizontal = m.marginH, vertical = m.safeTop)) {
-            Text("Hidden Apps", style = Type.panelTitle)
+        Column(Modifier.padding(horizontal = m.marginH - HiddenBleed, vertical = m.safeTop)) {
+            Text("Hidden Apps", style = Type.panelTitle, modifier = Modifier.padding(horizontal = HiddenBleed))
             Text(
                 if (hidden.isEmpty()) "No hidden apps. Back to return." else "OK to unhide · Back to return",
-                style = Type.shelfHint, modifier = Modifier.padding(top = 6.dp, bottom = 28.dp),
+                style = Type.shelfHint, modifier = Modifier.padding(start = HiddenBleed, top = 6.dp, bottom = 12.dp),
             )
             val wpx = with(density) { (m.tileW * FOCUS_SCALE).toPx() }.roundToInt()
             val hpx = with(density) { (m.tileH * FOCUS_SCALE).toPx() }.roundToInt()
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(m.gap), verticalArrangement = Arrangement.spacedBy(m.labelSpace)) {
-                hidden.forEach { a ->
+            // Scrolls once the tiles fill the screen. The side padding keeps the focused (enlarged) tile from being clipped.
+            FlowRow(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = HiddenBleed, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(m.gap), verticalArrangement = Arrangement.spacedBy(m.labelSpace),
+            ) {
+                hidden.forEachIndexed { i, a ->
                     val item = GridItem.App(a)
                     val img = rememberImage(app.images.tileKey(item, wpx, hpx)) { app.images.tile(item, wpx, hpx) }
                     ShelfTile(
                         image = img, label = if (a.hasBanner) a.label else null,
                         width = m.tileW, height = m.tileH, requester = requesters.getValue(a.key),
                         motion = motion, editing = false, canFocus = true,
-                        onFocused = {}, onClick = { onUnhide(a) }, onLongPress = {}, onMenu = {},
+                        onFocused = { lastIndex[0] = i }, onClick = { onUnhide(a) }, onLongPress = {}, onMenu = {},
                         onEditMove = { false },
                     )
                 }
@@ -191,7 +202,7 @@ fun LicensesScreen() {
             runCatching { ctx.assets.open("licenses/$f").bufferedReader().use { it.readText() } }.getOrDefault("")
         }
     }
-    val scroll = androidx.compose.foundation.rememberScrollState()
+    val scroll = rememberScrollState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }

@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -68,6 +69,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -90,7 +94,7 @@ private object WaveArtCache {
 
 /**
  * "Wave" style: a console-dashboard-inspired cross bar. Left/Right picks a category, Up/Down picks
- * an item; the background is a month-tinted gradient with a slowly drifting ribbon of light.
+ * an item; the background is a slowly hue-cycling gradient with a slowly drifting ribbon of light.
  * The whole screen is one focus target, so focus can never get lost.
  */
 @Composable
@@ -107,7 +111,11 @@ fun WaveScreen(
     val motion = !settings.reduceMotion
 
     // Selection state (per-category item index is remembered, like the original dashboard).
-    var cat by remember { mutableIntStateOf(0) }
+    // Remembered by id / key, not just position: categories and items come and go (TV inputs load late, apps get
+    // installed), and that must not move the selection. The positions are the fallback when the id / key is gone.
+    var catId by remember { mutableStateOf(categories.firstOrNull()?.id) }
+    var catPos by remember { mutableIntStateOf(0) }
+    val itemKey = remember { mutableStateMapOf<String, String>() }
     val itemIdx = remember { mutableStateMapOf<String, Int>() }
     val catAnim = remember { Animatable(0f) }
     val itemAnim = remember { Animatable(0f) }
@@ -116,14 +124,22 @@ fun WaveScreen(
     // Ambient motion (ribbon drift, halo breathing, hue shift) runs on one 12 fps clock and never pauses, so the
     // background keeps moving while you scroll.
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(motion) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(motion, lifecycle) {
         if (!motion) return@LaunchedEffect
-        while (true) { delay(84); tick++ }
+        // Stops while another app covers Shelf, so it costs nothing there.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { delay(84); tick++ } }
     }
 
-    fun clampCat() = cat.coerceIn(0, (categories.size - 1).coerceAtLeast(0))
-    val current = categories.getOrNull(clampCat())
-    val sel = current?.let { (itemIdx[it.id] ?: 0).coerceIn(0, (it.items.size - 1).coerceAtLeast(0)) } ?: 0
+    fun catIndex() = LayoutLogic.keepSelection(categories.map { it.id }, catId, catPos)
+    fun selectCat(i: Int) { catPos = i; catId = categories.getOrNull(i)?.id }
+    fun selectItem(c: WaveCategory, i: Int) {
+        val item = c.items.getOrNull(i) ?: return      // an empty category has nothing to select
+        itemIdx[c.id] = i; itemKey[c.id] = item.key
+    }
+    val cat = catIndex()
+    val current = categories.getOrNull(cat)
+    val sel = current?.let { c -> LayoutLogic.keepSelection(c.items.map { it.key }, itemKey[c.id], itemIdx[c.id] ?: 0) } ?: 0
     val selected = current?.items?.getOrNull(sel)
 
     fun publish() {
@@ -136,7 +152,7 @@ fun WaveScreen(
         if (k == null) return false
         categories.forEachIndexed { ci, c ->
             val ii = c.items.indexOfFirst { it.key == k }
-            if (ii >= 0) { cat = ci; itemIdx[c.id] = ii; return true }
+            if (ii >= 0) { selectCat(ci); selectItem(c, ii); return true }
         }
         return false
     }
@@ -154,10 +170,11 @@ fun WaveScreen(
         if (controller.overlay == Overlay.NONE) runCatching { root.requestFocus() }
     }
     val homeTick = session.homeTick.intValue
+    val seenHomeTick = remember { homeTick }   // Home presses from before this style was shown don't count
     LaunchedEffect(homeTick) {
-        if (homeTick == 0) return@LaunchedEffect
+        if (homeTick == seenHomeTick) return@LaunchedEffect
         controller.resetToTop()
-        cat = 0; itemIdx.clear()
+        selectCat(0); itemIdx.clear(); itemKey.clear()
         runCatching { root.requestFocus() }
     }
     LaunchedEffect(controller.overlay, controller.sheetFor) {
@@ -173,6 +190,8 @@ fun WaveScreen(
             .fillMaxSize()
             .clipToBounds()
             .focusRequester(root)
+            // While a panel is open the remote must not be able to drive the screen underneath it.
+            .focusProperties { canFocus = controller.overlay == Overlay.NONE && controller.sheetFor == null }
             .onPreviewKeyEvent { ev ->
                 val ne = ev.nativeKeyEvent
                 val down = ev.type == KeyEventType.KeyDown
@@ -181,7 +200,7 @@ fun WaveScreen(
                     AKeyEvent.KEYCODE_DPAD_LEFT, AKeyEvent.KEYCODE_DPAD_RIGHT -> {
                         if (down && !editing) {
                             val d = if (ne.keyCode == AKeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
-                            cat = (clampCat() + d).coerceIn(0, categories.size - 1)
+                            selectCat((catIndex() + d).coerceIn(0, categories.size - 1))
                         }
                         true
                     }
@@ -189,14 +208,14 @@ fun WaveScreen(
                         if (down && current != null) {
                             val up = ne.keyCode == AKeyEvent.KEYCODE_DPAD_UP
                             if (editing) controller.moveLinear(if (up) Dir.LEFT else Dir.RIGHT, arranged, crossDivider = false)
-                            else itemIdx[current.id] = (sel + if (up) -1 else 1).coerceIn(0, current.items.size - 1)
+                            else selectItem(current, sel + if (up) -1 else 1)
                         }
                         true
                     }
                     AKeyEvent.KEYCODE_DPAD_CENTER, AKeyEvent.KEYCODE_ENTER, AKeyEvent.KEYCODE_NUMPAD_ENTER, AKeyEvent.KEYCODE_BUTTON_A -> {
                         if (down) {
-                            if (ne.repeatCount == 0 && !ne.isLongPress) { press[0] = true; press.fill(false, 1, 2) }
-                            else if (press[0] && !press.getOrElse(1) { false }.let { it }) {
+                            if (ne.repeatCount == 0 && !ne.isLongPress) { press[0] = true; press[1] = false }
+                            else if (press[0] && !press[1]) {
                                 press[1] = true
                                 (selected as? GridItem.App)?.let {
                                     if (controller.editKey == it.key) controller.sheetFor = it.key
@@ -228,19 +247,23 @@ fun WaveScreen(
         // 0.5 degrees every 3 ticks (250 ms), as before, but driven by the shared ambient clock.
         val hue by remember { androidx.compose.runtime.derivedStateOf { (225f + (tick / 3) * 0.5f) % 360f } }
 
-        // ---- background: month-tinted gradient ----
+        // ---- background: hue-cycling gradient ----
+        // Read the hue while drawing, not while composing: otherwise every colour step recomposes the whole screen.
+        // Its own (not offscreen) layer, so a step doesn't re-record the rest either.
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.linearGradient(
-                    listOf(hsl(hue, 0.55f, 0.36f), hsl(hue, 0.60f, 0.20f), hsl(hue, 0.65f, 0.07f)),
-                    start = Offset(0f, 0f), end = Offset(wPx, with(density) { H.toPx() } * 1.2f),
-                ),
-            ),
+            Modifier.fillMaxSize().graphicsLayer { }.drawBehind {
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(hsl(hue, 0.55f, 0.36f), hsl(hue, 0.60f, 0.20f), hsl(hue, 0.65f, 0.07f)),
+                        start = Offset(0f, 0f), end = Offset(size.width, size.height * 1.2f),
+                    ),
+                )
+            },
         )
         WaveLayer(motion, { tick }, wPx.roundToInt(), Modifier.align(Alignment.TopStart).padding(top = H * 0.41f))
 
         // ---- clock + date, top right ----
-        WaveClock(Modifier.align(Alignment.TopEnd).padding(top = H * 0.05f, end = W * 0.058f))
+        if (settings.showClock) WaveClock(Modifier.align(Alignment.TopEnd).padding(top = H * 0.05f, end = W * 0.058f))
 
         // ---- cross bar ----
         // Category bar sits top-left, inside the overscan-safe margins.
@@ -249,9 +272,9 @@ fun WaveScreen(
         val catPitch = 78.dp
         val catPitchPx = with(density) { catPitch.toPx() }
         categories.forEachIndexed { ci, c ->
-            val focusedCat = ci == clampCat()
+            val focusedCat = ci == cat
             // Categories already passed slide off to the left and fade out.
-            val a by animateFloatAsState(if (focusedCat) 1f else if (ci < clampCat()) 0f else 0.5f, tween(200), label = "ca")
+            val a by animateFloatAsState(if (focusedCat) 1f else if (ci < cat) 0f else 0.5f, tween(200), label = "ca")
             val s by animateFloatAsState(if (focusedCat) 1.1f else 0.85f, spring(0.7f, 400f), label = "cs")
             Column(
                 Modifier
@@ -317,7 +340,7 @@ fun WaveScreen(
                             translationX = (1f - kotlin.math.cos(rel * 0.4f)) * curvePx
                             rotationX = (-rel * 11f).coerceIn(-45f, 45f)
                             cameraDistance = 14f * this.density
-                            // Cache the row as a texture: tilting live text in 3D is very slow on this GPU.
+                            // Fade per draw call; an offscreen texture per row cost more on this GPU.
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                             alpha = listFade.value * when {
                                 ar < 0.5f -> 1f
@@ -328,7 +351,7 @@ fun WaveScreen(
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Padding keeps the selection glow inside this row's cached texture (no hard edges).
+                    // Padding leaves room for the selection glow around the icon.
                     Box(Modifier.padding(24.dp).size(72.dp).graphicsLayer { scaleX = s; scaleY = s }) {
                         if (isSel) {
                             Box(
@@ -484,6 +507,8 @@ private fun WaveLayer(motion: Boolean, tick: () -> Int, screenWpx: Int, modifier
         modifier
             .fillMaxWidth()
             .height(with(density) { 320.toDp() })
+            // Its own (not offscreen) layer: a drift step then only invalidates this band, not the full screen.
+            .graphicsLayer { }
             .drawBehind {
                 val p = if (motion) (tick() % 1080) / 1080f else 0.25f   // 1080 ticks x 84 ms = a 90 s loop
                 val sway = sin(p * 2 * PI.toFloat() * 6) * 9f

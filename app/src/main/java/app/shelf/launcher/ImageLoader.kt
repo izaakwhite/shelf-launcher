@@ -222,12 +222,7 @@ class ImageLoader(private val ctx: Context) {
         val bmp = (d as? BitmapDrawable)?.bitmap ?: Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888).also {
             d.setBounds(0, 0, iw, ih); d.draw(Canvas(it))
         }
-        if (true) {
-            c.drawBitmap(bmp, null, Rect(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-        } else {
-            d.setBounds(left, top, left + dw, top + dh)
-            d.draw(c)
-        }
+        c.drawBitmap(bmp, null, Rect(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
         return out
     }
 

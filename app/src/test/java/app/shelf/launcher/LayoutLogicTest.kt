@@ -141,6 +141,34 @@ class LayoutLogicTest {
         assertTrue(a.key in arranged(back).main.map { it.key })
     }
 
+    // ---- favourites that don't fit the grid's row ----
+    @Test fun `rearranging in the grid keeps favourites that do not fit its row`() {
+        val l = Layout(favorites = listOf(a.key, b.key, c.key, d.key))              // dock AB, main CDEF
+        val swapped = LayoutLogic.move(l, a.key, Dir.RIGHT, arranged(l, 2), columns = 2)!!
+        assertEquals(listOf(b.key, a.key, c.key, d.key), swapped.favorites)
+        val later = LayoutLogic.move(l, f.key, Dir.LEFT, arranged(l, 2), columns = 2)!!
+        assertEquals(l.favorites, later.favorites); assertEquals("CDFE", keys(arranged(later, 2).main))
+    }
+
+    @Test fun `an app moved in front of an overflow favourite really moves there`() {
+        val l = Layout(favorites = listOf(a.key, b.key, c.key, d.key))
+        val r = LayoutLogic.move(l, e.key, Dir.LEFT, arranged(l, 2), columns = 2)!!
+        assertEquals("CEDF", keys(arranged(r, 2).main)); assertEquals(listOf(a.key, b.key, c.key), r.favorites)
+    }
+
+    @Test fun `un-favouriting pulls the next overflow favourite into the row`() {
+        val l = Layout(favorites = listOf(a.key, b.key, c.key, d.key))
+        val r = LayoutLogic.toggleFavorite(l, a.key, arranged(l, 2), dockCap = 2)
+        assertEquals(listOf(b.key, c.key, d.key), r.favorites); assertEquals("BC", keys(arranged(r, 2).dock))
+    }
+
+    // ---- selection ----
+    @Test fun `selection follows its key when the list changes, else stays in place`() {
+        assertEquals(3, LayoutLogic.keepSelection(listOf("fav", "apps", "tv", "settings"), "settings", 2))
+        assertEquals(1, LayoutLogic.keepSelection(listOf("x", "y"), "gone", 5))
+        assertEquals(0, LayoutLogic.keepSelection(emptyList(), "gone", 5))
+    }
+
     // ---- styles ----
     @Test fun `style cycle visits every style, wraps, and restarts for unknown styles`() {
         var s = STYLE_AERO
